@@ -100,10 +100,11 @@ async function resolveTikTok(url, wantAudio, hd) {
   } else {
     const pick = hd ? (hdUrl || sdUrl) : (sdUrl || hdUrl);
     if (pick) {
-      const isHd = hd && !!hdUrl;
-      out.items.push({ label: isHd ? 'Video HD' : 'Video', url: pick, ext: 'mp4', kind: 'video', name: `${base}${isHd ? '_HD' : ''}.mp4` });
+      out.items.push({
+        label: hd ? 'Video Full HD' : 'Video', url: pick, ext: 'mp4', kind: 'video',
+        name: `${base}${hd ? '_FullHD' : ''}.mp4`, upscale: hd,
+      });
     }
-    if (hd && !hdUrl) out.note = 'Versi HD tidak tersedia untuk video ini, diberi kualitas terbaik yang ada.';
   }
   if (!out.items.length) throw new Error('File video tidak ditemukan di postingan ini.');
   return out;
@@ -159,9 +160,12 @@ async function resolveCobalt(url, wantAudio, hd, platform) {
   const out = { title: '', author: '', cover: '', items: [] };
   const ext = wantAudio ? 'mp3' : 'mp4';
   const kind = wantAudio ? 'audio' : 'video';
-  const label = (wantAudio ? 'Musik' : 'Video') + (hd ? ' HD' : '');
+  const label = wantAudio ? 'Musik' + (hd ? ' HD' : '') : (hd ? 'Video Full HD' : 'Video');
   if (json.status === 'tunnel' || json.status === 'redirect') {
-    out.items.push({ label, url: json.url, ext, kind, name: json.filename || `${tag}_${stamp}.${ext}` });
+    out.items.push({
+      label, url: json.url, ext, kind, upscale: hd && !wantAudio,
+      name: json.filename || `${tag}_${stamp}.${ext}`,
+    });
   } else if (json.status === 'picker') {
     if (wantAudio && json.audio) {
       out.items.push({ label, url: json.audio, ext: 'mp3', kind: 'audio', name: json.audioFilename || `${tag}_${stamp}.mp3` });
@@ -171,6 +175,7 @@ async function resolveCobalt(url, wantAudio, hd, platform) {
         out.items.push({
           label: (isVid ? 'Video ' : 'Foto ') + (i + 1), url: p.url, ext: isVid ? 'mp4' : 'jpg',
           kind: isVid ? 'video' : 'image', name: `${tag}_${stamp}_${i + 1}.${isVid ? 'mp4' : 'jpg'}`,
+          upscale: hd && isVid,
         });
         if (!out.cover && p.thumb) out.cover = httpsOnly(p.thumb);
       });
@@ -216,10 +221,97 @@ async function extractAudio(videoBlob, name) {
   }
 }
 
+// TikTok and Instagram mostly serve 720p or less, even as "HD". For real Full
+// HD the video is rebuilt at 1080p: Lanczos scaling, a light sharpen to bring
+// back edge detail, and a high-quality H.264 encode. The sound is copied as is.
+// Videos that are already 1080p or more are left untouched.
+const FULL_HD = 1080;
+
+function videoInfo(blob) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(blob);
+    const done = (info) => { URL.revokeObjectURL(url); resolve(info); };
+    v.muted = true;
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => done({ w: v.videoWidth, h: v.videoHeight, d: v.duration });
+    v.onerror = () => done(null);
+    setTimeout(() => done(null), 15000);
+    v.src = url;
+  });
+}
+
+function fullHdSize(w, h) {
+  const k = FULL_HD / Math.min(w, h);
+  const even = (n) => Math.round(n / 2) * 2;
+  return { w: even(w * k), h: even(h * k) };
+}
+
+let dlEncodeTotal = 0;
+let dlLogHooked = null;
+
+async function upscaleToFullHd(blob, info, name) {
+  const f = await getFFmpeg();
+  if (dlLogHooked !== f) {
+    dlLogHooked = f;
+    f.on('log', ({ message }) => {
+      if (!dlEncodeTotal) return;
+      const m = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(message);
+      if (!m) return;
+      const p = Math.min(1, (+m[1] * 3600 + +m[2] * 60 + +m[3]) / dlEncodeTotal);
+      dlStatus(`Meningkatkan ke Full HD 1080p… ${Math.round(p * 100)}%`, 30 + p * 69);
+    });
+  }
+  const size = fullHdSize(info.w, info.h);
+  const inPath = await mountInput(f, new File([blob], 'dlhd.mp4', { type: 'video/mp4' }), 'dlhd.mp4');
+  dlEncodeTotal = info.d || 0;
+  try {
+    const code = await run(f, [
+      '-hide_banner', '-y', '-i', inPath,
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-vf', `scale=${size.w}:${size.h}:flags=lanczos,unsharp=5:5:0.7:5:5:0,format=yuv420p`,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+      '-profile:v', 'high', '-level', '4.2',
+      '-c:a', 'copy', '-movflags', '+faststart', 'dlhd_out.mp4',
+    ], 0);
+    if (code !== 0) throw ffmpegError();
+    const data = await f.readFile('dlhd_out.mp4');
+    if (!data || !data.length) throw new Error('Hasil Full HD kosong.');
+    return new File([data], name, { type: 'video/mp4' });
+  } finally {
+    dlEncodeTotal = 0;
+    await unmountInput(f, 'dlhd.mp4');
+    await cleanup(f, ['dlhd_out.mp4']);
+  }
+}
+
+async function makeFullHd(blob, item) {
+  const info = await videoInfo(blob);
+  const original = new File([blob], item.name, { type: 'video/mp4' });
+  if (!info || !info.w || !info.h) return original;
+  if (Math.min(info.w, info.h) >= FULL_HD) {
+    item.res = `${info.w}×${info.h} (asli)`;
+    return original;
+  }
+  dlStatus('Meningkatkan ke Full HD 1080p…', 30);
+  try {
+    const file = await withEngineFallback(() => upscaleToFullHd(blob, info, item.name));
+    const size = fullHdSize(info.w, info.h);
+    item.res = `${size.w}×${size.h} (dari ${info.w}×${info.h})`;
+    return file;
+  } catch (err) {
+    console.warn('Full HD upscale failed, keeping original', err);
+    item.res = `${info.w}×${info.h} (asli, gagal ditingkatkan)`;
+    return original;
+  }
+}
+
 const MIME = { mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4', jpg: 'image/jpeg' };
 
 async function getItemFile(item) {
-  const blob = await dlFetch(item.url, (p) => dlStatus(`Mengunduh ${item.label}… ${Math.round(p * 100)}%`, p * 90));
+  const span = item.upscale ? 30 : 90;
+  const blob = await dlFetch(item.url, (p) => dlStatus(`Mengunduh ${item.label}… ${Math.round(p * 100)}%`, p * span));
+  if (item.upscale) return makeFullHd(blob, item);
   if (!item.extractAudio) {
     return new File([blob], item.name, { type: MIME[item.ext] || blob.type });
   }
@@ -305,7 +397,7 @@ async function dlRun(item, row, action) {
   try {
     if (!item.file) item.file = await getItemFile(item);
     const file = item.file;
-    dlStatus(`Selesai · ${file.name} · ${fmtSize(file.size)}`, 100);
+    dlStatus(`Selesai · ${file.name} · ${item.res ? item.res + ' · ' : ''}${fmtSize(file.size)}`, 100);
     if (action === 'save') {
       saveFile(file);
       toast('Tersimpan ke folder Download. Tanpa watermark.');
