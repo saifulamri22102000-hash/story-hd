@@ -1,0 +1,25 @@
+# Cobalt download server for Story HD's Instagram downloader.
+# Deploy: https://render.com/deploy?repo=https://github.com/saifulamri22102000-hash/story-hd
+# After it is live, put its URL in DEFAULT_COBALT in dl.js (or in the app's
+# "Server downloader" box).
+services:
+  - type: web
+    name: story-hd-cobalt
+    runtime: image
+    image:
+      url: ghcr.io/imputnet/cobalt:11
+    plan: free
+    healthCheckPath: /
+    envVars:
+      # Render routes traffic to this port; cobalt listens on API_PORT.
+      - key: PORT
+        value: "9000"
+      - key: API_PORT
+        value: "9000"
+      - key: API_URL
+        value: https://story-hd-cobalt.onrender.com/
+      # Only the Story HD site may call this server from a browser.
+      - key: CORS_WILDCARD
+        value: "0"
+      - key: CORS_URL
+        value: https://saifulamri22102000-hash.github.io

@@ -10,6 +10,9 @@
 
 const TIKWM_API = 'https://www.tikwm.com/api/';
 const COBALT_KEY = 'dl-cobalt';
+// The app's own cobalt server (see render.yaml). Used when the user has not
+// set one in "Server downloader". Empty until the server is deployed.
+const DEFAULT_COBALT = '';
 const dl = { result: null, busy: false };
 
 function dlPlatform(url) {
@@ -45,8 +48,9 @@ function dlSafeName(text) {
 function cobaltConf() {
   try {
     const c = JSON.parse(localStorage.getItem(COBALT_KEY) || '{}');
-    return { url: (c.url || '').trim().replace(/\/+$/, ''), key: (c.key || '').trim() };
-  } catch (_) { return { url: '', key: '' }; }
+    const url = (c.url || '').trim() || DEFAULT_COBALT;
+    return { url: url.replace(/\/+$/, ''), key: (c.key || '').trim() };
+  } catch (_) { return { url: DEFAULT_COBALT.replace(/\/+$/, ''), key: '' }; }
 }
 
 /* ---------- resolving a link to downloadable files ---------- */
@@ -117,6 +121,8 @@ async function resolveCobalt(url, wantAudio, hd, platform) {
   const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
   if (conf.key) headers.Authorization = 'Api-Key ' + conf.key;
   let res;
+  // A free server sleeps when idle and needs up to a minute to wake up.
+  const slow = setTimeout(() => dlStatus('Membangunkan server… (bisa sampai 1 menit)', 10), 6000);
   try {
     res = await fetch(conf.url + '/', {
       method: 'POST',
@@ -134,6 +140,8 @@ async function resolveCobalt(url, wantAudio, hd, platform) {
     });
   } catch (_) {
     throw new Error('Server downloader tidak bisa dihubungi. Periksa alamatnya di “Server downloader”.');
+  } finally {
+    clearTimeout(slow);
   }
   const json = await res.json().catch(() => ({}));
   if (json.status === 'error' || !res.ok) {
@@ -376,7 +384,8 @@ function initDownloader() {
     }
   });
   const conf = cobaltConf();
-  $('dlCobaltUrl').value = conf.url;
+  $('dlCobaltUrl').value = conf.url === DEFAULT_COBALT.replace(/\/+$/, '') ? '' : conf.url;
+  if (DEFAULT_COBALT) $('dlCobaltUrl').placeholder = 'Bawaan: ' + DEFAULT_COBALT;
   $('dlCobaltKey').value = conf.key;
   $('dlCobaltSave').addEventListener('click', () => {
     const u = $('dlCobaltUrl').value.trim();
