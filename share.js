@@ -39,7 +39,11 @@ async function takeSharedMedia() {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(() => {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // Installed apps stay open for days: look for a new version when reopened.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
     // The very first visit is not yet served through the worker, so it lacks
     // the isolation headers. Reload once to pick up the fast engine.
     navigator.serviceWorker.ready.then(() => {

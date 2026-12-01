@@ -60,5 +60,8 @@ self.addEventListener('fetch', (event) => {
 
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
-  event.respondWith(fetch(req).then(isolate));
+  // Pages are revalidated on every open so an installed app picks up new
+  // versions right away instead of waiting for the HTTP cache to expire.
+  const fresh = req.mode === 'navigate' ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+  event.respondWith(fresh.then(isolate));
 });
