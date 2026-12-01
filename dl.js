@@ -12,7 +12,7 @@ const TIKWM_API = 'https://www.tikwm.com/api/';
 const COBALT_KEY = 'dl-cobalt';
 // The app's own cobalt server (see render.yaml). Used when the user has not
 // set one in "Server downloader". Empty until the server is deployed.
-const DEFAULT_COBALT = '';
+const DEFAULT_COBALT = 'https://story-hd-cobalt.onrender.com';
 const dl = { result: null, busy: false };
 
 function dlPlatform(url) {
@@ -145,7 +145,13 @@ async function resolveCobalt(url, wantAudio, hd, platform) {
   }
   const json = await res.json().catch(() => ({}));
   if (json.status === 'error' || !res.ok) {
-    const code = (json.error && json.error.code) || res.status;
+    const code = String((json.error && json.error.code) || res.status);
+    if (/fetch\.empty|content\.post|link\.unsupported/.test(code)) {
+      throw new Error('Postingan tidak bisa diambil. Pastikan akunnya publik dan linknya benar (Reels / postingan, bukan profil atau story).\n(' + code + ')');
+    }
+    if (/rate|fetch\.fail|fetch\.critical/.test(code)) {
+      throw new Error('Instagram sedang membatasi server. Coba lagi beberapa menit lagi.\n(' + code + ')');
+    }
     throw new Error('Server downloader menolak link ini (' + code + '). Pastikan postingan publik.');
   }
   const tag = platform === 'instagram' ? 'Instagram' : 'TikTok';
