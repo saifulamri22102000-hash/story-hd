@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -41,6 +41,40 @@
   <div class="pills">
     <span>⚡ Tanpa login</span><span>🔒 Diproses di HP-mu</span><span>✨ Efek jernih</span><span>🎵 Lagu gratis</span>
   </div>
+
+  <section class="card" id="dlCard">
+    <h2><span>⬇️</span> Download TikTok &amp; Instagram</h2>
+    <p class="hint">Tanpa watermark. Tempel link video, pilih format dan kualitas.</p>
+    <form id="dlForm" class="search">
+      <input type="url" id="dlUrl" placeholder="https://www.tiktok.com/… atau instagram.com/reel/…" aria-label="Link video" enterkeyhint="go" autocomplete="off" inputmode="url">
+      <button type="button" class="chip" id="dlPaste">📋 Tempel</button>
+    </form>
+    <h3>Format</h3>
+    <div class="seg" id="dlFormat" role="group" aria-label="Format">
+      <button type="button" class="chip on" data-v="video" aria-pressed="true">🎬 Video + musik</button>
+      <button type="button" class="chip" data-v="audio" aria-pressed="false">🎵 Musik saja</button>
+    </div>
+    <h3>Kualitas</h3>
+    <div class="seg" id="dlQuality" role="group" aria-label="Kualitas">
+      <button type="button" class="chip on" data-v="hd" aria-pressed="true">✨ HD</button>
+      <button type="button" class="chip" data-v="sd" aria-pressed="false">Biasa (lebih kecil)</button>
+    </div>
+    <button type="submit" form="dlForm" class="primary" id="dlGo">⬇️ Ambil</button>
+    <div class="bar" id="dlBar" hidden><i></i></div>
+    <p class="hint" id="dlStatus" role="status"></p>
+    <p class="error" id="dlError" role="alert" hidden></p>
+    <div id="dlResult" hidden></div>
+    <p class="hint">Bisa juga dari aplikasi TikTok / Instagram: <b>Bagikan → Lainnya → Story HD</b> (setelah dipasang). Unduh hanya konten milikmu atau yang sudah diizinkan pemiliknya.</p>
+    <details id="dlServer">
+      <summary>🛠️ Server downloader (untuk Instagram)</summary>
+      <p class="hint">TikTok langsung jalan. Instagram butuh server <a href="https://github.com/imputnet/cobalt" target="_blank" rel="noopener">cobalt</a> (gratis, bisa dipasang sendiri). Isi alamat API-nya di sini. Disimpan hanya di HP ini.</p>
+      <div class="row"><label for="dlCobaltUrl">Alamat server</label></div>
+      <input type="url" id="dlCobaltUrl" class="dl-input" placeholder="https://cobalt.contoh.com" autocomplete="off">
+      <div class="row"><label for="dlCobaltKey">API key (jika ada)</label></div>
+      <input type="text" id="dlCobaltKey" class="dl-input" placeholder="opsional" autocomplete="off">
+      <button type="button" class="secondary" id="dlCobaltSave">Simpan server</button>
+    </details>
+  </section>
 
   <section class="card">
     <h2><span>1</span> Pilih foto atau video</h2>
@@ -417,12 +451,13 @@
   </filter>
 </svg>
 <script src="vendor/ffmpeg/ffmpeg.js"></script>
-<script src="app.js?v=17"></script>
-<script src="features.js?v=17"></script>
-<script src="fx.js?v=17"></script>
-<script src="share.js?v=17"></script>
-<script src="wa.js?v=17"></script>
-<script src="edit.js?v=17"></script>
+<script src="app.js?v=18"></script>
+<script src="features.js?v=18"></script>
+<script src="fx.js?v=18"></script>
+<script src="share.js?v=18"></script>
+<script src="wa.js?v=18"></script>
+<script src="edit.js?v=18"></script>
+<script src="dl.js?v=18"></script>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

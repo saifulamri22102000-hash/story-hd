@@ -34,6 +34,13 @@ self.addEventListener('fetch', (event) => {
       try {
         const form = await req.formData();
         const file = form.get('media');
+        if (!(file && file.size)) {
+          // A link shared from the TikTok / Instagram app: open the downloader.
+          const link = [form.get('url'), form.get('text'), form.get('title')]
+            .filter((v) => typeof v === 'string').join(' ');
+          const m = /https?:\/\/[^\s"'<>]+/i.exec(link);
+          if (m) return Response.redirect('./?url=' + encodeURIComponent(m[0]), 303);
+        }
         if (file && file.size) {
           const cache = await caches.open(SHARE_CACHE);
           await cache.put('shared-file', new Response(file, {
